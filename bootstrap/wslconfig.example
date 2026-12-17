@@ -4,6 +4,8 @@
 memory=10GB
 processors=12
 swap=4GB
+# Không tự tắt máy ảo WSL2 ngầm khi đóng cửa sổ terminal (tránh K3s bị restart ngầm)
+vmIdleTimeout=-1
 
 [experimental]
 # Tự động trả lại RAM rảnh về cho Windows và thu nhỏ file ext4.vhdx khi xóa image lớn

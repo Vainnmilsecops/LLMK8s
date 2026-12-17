@@ -21,7 +21,7 @@ Cập nhật cột Trạng thái mỗi cuối tuần. Chỉ sang giai đoạn m�
 |---|---|---|---|
 | 0 | GĐ0. Chuẩn bị máy và repo | WSL2, driver, công cụ, cấu trúc repo, `Makefile` | Hoàn thành |
 | 1 | GĐ1. K3s, GPU runtime, storage | Pod thấy GPU qua `nvidia-smi`, PVC bind được | Hoàn thành |
-| 2 | GĐ2a. ArgoCD và Sealed Secrets | Mọi thay đổi cluster đi qua Git | Chưa bắt đầu |
+| 2 | GĐ2a. ArgoCD và Sealed Secrets | Mọi thay đổi cluster đi qua Git | Hoàn thành |
 | 3 | GĐ2b. Prometheus, Grafana, Loki | Xem được metrics và log của cluster | Chưa bắt đầu |
 | 4 | GĐ3. Qdrant, Redis, Ollama, vLLM | Sinh text và embedding từ trong cluster | Chưa bắt đầu |
 | 5 | GĐ4. LiteLLM Gateway | 1 URL, API key, rate limit, cache | Chưa bắt đầu |
@@ -36,13 +36,14 @@ Cập nhật cột Trạng thái mỗi cuối tuần. Chỉ sang giai đoạn m�
 
 | Thành phần | Trạng thái | Việc còn phải làm (giai đoạn) |
 |---|---|---|
-| `Makefile`, `bootstrap/00-wsl-tools.sh`, `bootstrap/01-k3s.sh` | Hoàn thành (GĐ0–GĐ1) | Bổ sung `bootstrap/02-argocd.sh` (GĐ2a) |
+| `Makefile`, `bootstrap/00-wsl-tools.sh`, `01-k3s.sh`, `02-argocd.sh` | Hoàn thành (GĐ0–GĐ2a) | Tự động hóa trọn gói K3s, GPU, ArgoCD & sao lưu/khôi phục khóa Sealed Secrets |
+| `gitops/root-app.yaml` & `gitops/apps/sealed-secrets.yaml` | Hoàn thành (GĐ2a) | Đã `Synced` & `Healthy`, kiểm thử xong Self-Heal (36s) và Auto-Prune (63s) |
 | `platform/gpu/time-slicing-config.yaml` & `gpu-smoketest-pod.yaml` | Hoàn thành (GĐ1) | Đã chạy tốt với `nvidia-device-plugin v0.17.0` (`nvidia.com/gpu: 2`) |
 | `platform/storage/model-cache-pvc.yaml` & `platform/namespaces.yaml` | Hoàn thành (GĐ1) | Đã `Bound` 40Gi `local-path`, tạo sẵn thư mục `ollama/` & `huggingface/` |
 | `charts/llm-serving` (vLLM) | Bản nháp | GPU và `runtimeClassName` thành tùy chọn; resources theo profile; pin tag image; kiểm tra lại tên metric KEDA (GĐ3, GĐ7) |
 | `platform/gateway/litellm-config.yaml` | Bản nháp | Thêm Postgres; bỏ `optional: true` của master key; sửa cache; thống nhất namespace; pin tag image (GĐ4) |
+| Prometheus, Grafana, Loki (Alloy) | Chưa có | GĐ2b |
 | Ollama, Qdrant, Redis, Postgres | Chưa có | GĐ3, GĐ4 |
-| `gitops/` (ArgoCD app-of-apps) | Đã có khung thư mục | Viết `root-app.yaml` và các Application (GĐ2a) |
 | `apps/rag-api` (FastAPI) | Đã có khung thư mục | GĐ5 |
 | `.github/workflows/` | Đã có khung thư mục | GĐ6 |
 
@@ -176,11 +177,11 @@ LLMK8s/
 - Sealed Secrets: mã hóa bằng khóa công khai của controller, chỉ cluster giải mã được.
 
 **Làm**
-- [ ] `bootstrap/02-argocd.sh`: cài ArgoCD bằng Helm (cấu hình tối giản: tắt Dex, 1 replica, đặt `timeout.reconciliation: 60s` trong `argocd-cm` vì WSL2 sau NAT không nhận được webhook từ GitHub), apply `gitops/root-app.yaml`.
-- [ ] `gitops/apps/`: Application cho Sealed Secrets và một app nginx mẫu; bật auto-sync, self-heal, prune.
-- [ ] Xóa tay deployment nginx, quan sát ArgoCD tự tạo lại.
-- [ ] Sao lưu khóa của Sealed Secrets ra ngoài repo (mất khóa là mất mọi secret khi dựng lại cluster).
-- [ ] Thêm target `make seal-secret` để mã hóa một secret nhanh.
+- [x] `bootstrap/02-argocd.sh`: cài ArgoCD bằng Helm (chart `7.7.21` -> `v2.13.3`, cấu hình tối giản: tắt Dex/Notifications, 1 replica, đặt `timeout.reconciliation: 60s` trong `argocd-cm`), apply `gitops/root-app.yaml`.
+- [x] `gitops/apps/`: Application cho Sealed Secrets (`2.17.0` -> `0.27.3`) và một app `nginx-demo` mẫu; bật `auto-sync`, `self-heal`, `prune`.
+- [x] Xóa tay deployment nginx, quan sát ArgoCD tự tạo lại (khôi phục sau 36 giây), sau đó xóa app qua Git commit (tự động prune sau 63 giây).
+- [x] Sao lưu khóa của Sealed Secrets ra ngoài repo (`~/.config/llmk8s/sealed-secrets-master-key.yaml`, quyền `0600`, tự động khôi phục khi dựng lại cluster).
+- [x] Thêm target `make seal-secret` và `make backup-sealed-key` để mã hóa & sao lưu khóa nhanh.
 
 **Nghiệm thu:** thêm hoặc xóa một app chỉ bằng commit; không còn `kubectl apply` bằng tay ngoài `bootstrap/`.
 

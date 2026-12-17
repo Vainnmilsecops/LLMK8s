@@ -3,7 +3,7 @@ PROFILE ?= tier1-laptop
 KUBECONFIG ?= $(HOME)/.kube/config
 SEALED_KEY_BACKUP ?= $(HOME)/.config/llmk8s/sealed-secrets-master-key.yaml
 
-.PHONY: help check-env install-tools up down status test-gpu argocd-password backup-sealed-key seal-secret bench
+.PHONY: help check-env install-tools up down status test-gpu argocd-password argocd-ui backup-sealed-key seal-secret bench
 
 help: ## Hiển thị danh sách lệnh hỗ trợ
 	@echo "LLMK8s Makefile (PROFILE=$(PROFILE))"
@@ -72,10 +72,15 @@ test-gpu: ## [GĐ1] Chạy Pod kiểm thử RTX 4060 + bind llm-model-cache-pvc 
 	kubectl delete pod gpu-pvc-smoketest -n ai-platform
 
 argocd-password: ## [GĐ2a] Hiển thị URL và mật khẩu admin ban đầu của ArgoCD UI
-	@echo "URL      : http://argocd.localtest.me"
-	@echo "Username : admin"
-	@printf "Password : "
+	@echo "URL (Windows port-forward) : http://localhost:8080  (chạy 'make argocd-ui')"
+	@echo "URL (Traefik trong WSL2)   : http://argocd.localtest.me"
+	@echo "Username                   : admin"
+	@printf "Password                   : "
 	@kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d && echo ""
+
+argocd-ui: ## [GĐ2a] Mở cổng http://localhost:8080 ra trình duyệt Windows (tránh đụng HTTP.sys cổng 80)
+	@echo "Mở trình duyệt Windows tại: http://localhost:8080 (Nhấn Ctrl+C để dừng)"
+	kubectl port-forward svc/argocd-server -n argocd 8080:80
 
 backup-sealed-key: ## [GĐ2a] Sao lưu khóa giải mã của Sealed Secrets ra ngoài Git repo
 	@mkdir -p "$$(dirname "$(SEALED_KEY_BACKUP)")"

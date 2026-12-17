@@ -89,7 +89,7 @@ Chi tiết từng tuần (học gì, làm gì, tiêu chí nghiệm thu, câu t�
 |---|---|---|---|
 | 0 | GĐ0. Chuẩn bị máy và repo | WSL2, driver, công cụ, cấu trúc repo, `Makefile` | Hoàn thành |
 | 1 | GĐ1. K3s, GPU runtime, storage | Pod thấy GPU qua `nvidia-smi`, PVC bind được | Hoàn thành |
-| 2 | GĐ2a. ArgoCD và Sealed Secrets | Mọi thay đổi cluster đi qua Git | Chưa bắt đầu |
+| 2 | GĐ2a. ArgoCD và Sealed Secrets | Mọi thay đổi cluster đi qua Git | Hoàn thành |
 | 3 | GĐ2b. Prometheus, Grafana, Loki | Xem được metrics và log của cluster | Chưa bắt đầu |
 | 4 | GĐ3. Qdrant, Redis, Ollama, vLLM | Sinh text và embedding từ trong cluster | Chưa bắt đầu |
 | 5 | GĐ4. LiteLLM Gateway | 1 URL, API key, rate limit, cache | Chưa bắt đầu |

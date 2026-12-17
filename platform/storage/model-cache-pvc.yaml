@@ -1,0 +1,20 @@
+# PersistentVolumeClaim lưu trữ bền vững trọng số mô hình trong namespace `ai-platform`
+# - Dùng `storageClassName: local-path` có sẵn của K3s (lưu thực tế tại /var/lib/rancher/k3s/storage trên WSL2 ổ D:).
+# - Dùng chung cho cả Ollama (`subPath: ollama` -> /root/.ollama) và vLLM (`subPath: huggingface` -> /root/.cache/huggingface)
+#   để không chồng chéo định dạng file và không phải tải lại hàng GB model khi Pod restart.
+# - Lưu ý: `local-path` có volumeBindingMode = WaitForFirstConsumer nên PVC chỉ chuyển từ Pending -> Bound
+#   ngay khi có Pod đầu tiên mount nó (ví dụ pod kiểm thử GĐ1 hoặc pod Ollama ở GĐ3).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: llm-model-cache-pvc
+  namespace: ai-platform
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 40Gi

@@ -1,0 +1,138 @@
+# Tầng AI Gateway trung tâm sử dụng LiteLLM Proxy
+# Chức năng:
+# 1. Chuẩn hóa mọi mô hình nội bộ (vLLM, TEI) về chuẩn OpenAI API (/v1/chat/completions, /v1/embeddings)
+# 2. Quản lý Virtual API Keys, giới hạn hạn ngạch theo Tokens/phút (TPM) & Requests/phút (RPM)
+# 3. Tự động Retry / Fallback khi mô hình chính quá tải và lưu Cache trên Redis
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-proxy-config
+data:
+  config.yaml: |
+    model_list:
+      # 1A. Mô hình Chat qua Ollama (Phù hợp môi trường K3s Local / CPU / GPU nhỏ)
+      - model_name: internal-chat
+        litellm_params:
+          model: ollama_chat/qwen2.5:7b
+          api_base: http://ollama.ai-platform.svc.cluster.local:11434
+          rpm: 300
+          tpm: 150000
+
+      # 1B. Mô hình Chat qua vLLM (Chuẩn Production GPU chịu tải đồng thời cao - Continuous Batching)
+      # LiteLLM có thể load-balance hoặc fallback tự động giữa vLLM và Ollama mà FastAPI không cần đổi code!
+      - model_name: internal-chat-vllm
+        litellm_params:
+          model: openai/Qwen/Qwen2.5-7B-Instruct-AWQ
+          api_base: http://qwen25-7b-llm-serving.ai-platform.svc.cluster.local:8000/v1
+          api_key: "internal-vllm"
+          rpm: 600
+          tpm: 250000
+
+      # 2. Mô hình Embedding phục vụ App RAG (FastAPI <-> Qdrant) cho cả lúc nạp tài liệu & truy vấn
+      - model_name: internal-embedding
+        litellm_params:
+          model: ollama/bge-m3
+          api_base: http://ollama.ai-platform.svc.cluster.local:11434
+
+    router_settings:
+      routing_strategy: least-busy
+      num_retries: 2
+      timeout: 120
+      fallbacks:
+        - {"internal-chat-vllm": ["internal-chat"]}
+
+    litellm_settings:
+      drop_params: true
+      prometheus_initialize_budget_metrics: true
+      # Bỏ comment khối cache dưới đây sau khi triển khai Redis trong cùng namespace
+      # cache: true
+      # cache_params:
+      #   type: redis
+      #   host: redis-master.llm-platform.svc.cluster.local
+      #   port: 6379
+      #   ttl: 3600
+
+    general_settings:
+      master_key: os.environ/LITELLM_MASTER_KEY
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm-gateway
+  labels:
+    app: litellm-gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: litellm-gateway
+  template:
+    metadata:
+      labels:
+        app: litellm-gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "4000"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: litellm
+          image: ghcr.io/berriai/litellm:main-stable
+          args:
+            - "--config"
+            - "/app/config/config.yaml"
+            - "--port"
+            - "4000"
+            - "--num_workers"
+            - "2"
+          ports:
+            - name: http
+              containerPort: 4000
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-secrets
+                  key: master-key
+                  optional: true
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /health/readiness
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/liveliness
+              port: 4000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          volumeMounts:
+            - name: config-volume
+              mountPath: /app/config
+      volumes:
+        - name: config-volume
+          configMap:
+            name: litellm-proxy-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm-gateway
+  labels:
+    app: litellm-gateway
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 4000
+      targetPort: http
+  selector:
+    app: litellm-gateway

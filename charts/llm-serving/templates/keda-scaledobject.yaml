@@ -1,0 +1,30 @@
+{{- if .Values.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "llm-serving.fullname" . }}-autoscaler
+  labels:
+    {{- include "llm-serving.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "llm-serving.fullname" . }}
+  minReplicaCount: {{ .Values.keda.minReplicaCount }}
+  maxReplicaCount: {{ .Values.keda.maxReplicaCount }}
+  pollingInterval: {{ .Values.keda.pollingInterval }}
+  cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
+  triggers:
+    # Trigger 1: Scale-out ngay khi số lượng request phải xếp hàng chờ GPU vượt ngưỡng
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.keda.prometheusAddress | quote }}
+        metricName: vllm_num_requests_waiting
+        threshold: {{ .Values.keda.triggers.waitingRequestsThreshold | quote }}
+        query: sum(vllm:num_requests_waiting{namespace="{{ .Release.Namespace }}"})
+    # Trigger 2: Scale-out khi bộ nhớ KV-Cache trung bình của các Pod sắp chạm trần (>80%)
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.keda.prometheusAddress | quote }}
+        metricName: vllm_gpu_cache_usage
+        threshold: {{ .Values.keda.triggers.kvCacheUsageThreshold | quote }}
+        query: avg(vllm:gpu_cache_usage_perc{namespace="{{ .Release.Namespace }}"})
+{{- end }}

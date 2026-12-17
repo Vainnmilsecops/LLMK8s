@@ -1,0 +1,48 @@
+# [GĐ1] Pod kiểm thử nghiệm thu GPU Runtime (RTX 4060) + PVC Local-Path
+# Chức năng:
+# 1. Xác nhận `runtimeClassName: nvidia` và `nvidia.com/gpu: 1` hoạt động, in ra bảng `nvidia-smi`.
+# 2. Kích hoạt `WaitForFirstConsumer` để chuyển `llm-model-cache-pvc` sang trạng thái `Bound`
+#    và tạo sẵn 2 thư mục con `ollama/` và `huggingface/` phục vụ `subPath` ở GĐ3.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gpu-pvc-smoketest
+  namespace: ai-platform
+  labels:
+    app.kubernetes.io/name: gpu-pvc-smoketest
+    app.kubernetes.io/part-of: llmk8s-platform
+spec:
+  runtimeClassName: nvidia
+  restartPolicy: Never
+  containers:
+    - name: cuda-check
+      image: nvcr.io/nvidia/cuda:12.6.3-base-ubuntu24.04
+      command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+          export PATH="$PATH:/usr/lib/wsl/lib"
+          echo "=== 1. KIỂM TRA GPU TRONG POD K3S ==="
+          nvidia-smi
+          echo "=== 2. KIỂM TRA & KHỞI TẠO THƯ MỤC SUBPATH TRÊN MODEL CACHE PVC ==="
+          mkdir -p /cache/ollama /cache/huggingface
+          ls -la /cache
+          df -h /cache
+          echo "=== NGHIỆM THU POD GPU + PVC THÀNH CÔNG! ==="
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+          nvidia.com/gpu: "1"
+        limits:
+          cpu: "500m"
+          memory: "256Mi"
+          nvidia.com/gpu: "1"
+      volumeMounts:
+        - name: model-cache
+          mountPath: /cache
+  volumes:
+    - name: model-cache
+      persistentVolumeClaim:
+        claimName: llm-model-cache-pvc

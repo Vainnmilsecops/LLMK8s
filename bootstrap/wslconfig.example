@@ -1,0 +1,11 @@
+# Chép file này tới C:\Users\<USER>\.wslconfig rồi chạy `wsl --shutdown` trên PowerShell
+[wsl2]
+# Giữ 10GB khi vừa code trên Windows vừa chạy K3s; nâng lên 11GB khi tắt bớt trình duyệt để chạy benchmark
+memory=10GB
+processors=12
+swap=4GB
+
+[experimental]
+# Tự động trả lại RAM rảnh về cho Windows và thu nhỏ file ext4.vhdx khi xóa image lớn
+autoMemoryReclaim=gradual
+sparseVhd=true

@@ -1,0 +1,42 @@
+# Danh sách Namespace chuẩn của dự án LLMK8s (theo Mục 4 - Quy ước chung)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nvidia-device-plugin
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sealed-secrets
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-platform
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-app
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform

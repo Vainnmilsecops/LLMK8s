@@ -1,0 +1,91 @@
+# Giá trị mặc định cho 1 mô hình LLM tối ưu (AWQ 4-bit, chạy tốt trên GPU >= 12GB-24GB VRAM)
+replicaCount: 1
+
+image:
+  repository: vllm/vllm-openai
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+model:
+  # Tên repo HuggingFace hoặc đường dẫn cục bộ trong PVC
+  name: "Qwen/Qwen2.5-7B-Instruct-AWQ"
+  servedModelName: ""
+  # Các chế độ lượng tử hóa: "awq", "gptq", "fp8", hoặc để rỗng "" nếu chạy FP16/BF16 gốc
+  quantization: "awq"
+  dtype: "half"
+  maxModelLen: 8192
+  gpuMemoryUtilization: "0.85"
+  tensorParallelSize: 1
+  enablePrefixCaching: true
+  maxNumSeqs: 64
+  extraArgs: []
+
+# Secret chứa HF_TOKEN (cần thiết cho các gated models như Meta Llama)
+huggingFaceSecret:
+  enabled: false
+  name: "hf-secret"
+  key: "HF_TOKEN"
+
+# Lưu trữ đệm trọng số mô hình chống Cold-start
+modelCache:
+  enabled: true
+  existingClaim: "llm-model-cache-pvc"
+  mountPath: "/root/.cache/huggingface"
+
+# Bộ nhớ RAM chia sẻ (/dev/shm) bắt buộc cho PyTorch / NCCL / vLLM
+shmSize: "8Gi"
+
+resources:
+  requests:
+    cpu: "2"
+    memory: "12Gi"
+    nvidia.com/gpu: "1"
+  limits:
+    cpu: "8"
+    memory: "24Gi"
+    nvidia.com/gpu: "1"
+
+# Cho phép lập lịch lên các GPU Node có gắn Taint chuyên dụng
+tolerations:
+  - key: "nvidia.com/gpu"
+    operator: "Exists"
+    effect: "NoSchedule"
+
+nodeSelector: {}
+
+service:
+  type: ClusterIP
+  port: 8000
+
+# Probes tách biệt rõ quá trình nạp model nặng (Startup) với kiểm tra sống còn (Liveness)
+probes:
+  startup:
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    # Chờ tối đa 60 * 10s = 10 phút cho lần đầu tải & nạp model weights vào VRAM
+    failureThreshold: 60
+  readiness:
+    periodSeconds: 10
+    failureThreshold: 3
+  liveness:
+    periodSeconds: 30
+    failureThreshold: 3
+
+# Tự động tích hợp với kube-prometheus-stack
+serviceMonitor:
+  enabled: false
+  interval: "10s"
+  additionalLabels: {}
+
+# LLM-Native Autoscaling qua KEDA dựa trên hàng đợi request & mức đầy KV-Cache
+keda:
+  enabled: false
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 15
+  # Giữ Pod GPU tối thiểu 5 phút sau khi hết tải để tránh nạp/xả weights liên tục
+  cooldownPeriod: 300
+  prometheusAddress: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090"
+  triggers:
+    waitingRequestsThreshold: "5"
+    kvCacheUsageThreshold: "0.80"

@@ -1,0 +1,26 @@
+# Cấu hình Time-Slicing cho NVIDIA Device Plugin (Helm chart nvdp/nvidia-device-plugin)
+# Chia 1 GPU vật lý (RTX 4060 Laptop 8GB) thành 2 logical GPU replicas (`nvidia.com/gpu: 2`).
+#
+# LƯU Ý QUAN TRỌNG VỀ BỘ NHỚ:
+# - Time-Slicing CHỈ chia sẻ thời gian tính toán (compute time-multiplexing), KHÔNG cô lập VRAM (khác với MIG trên A100/H100).
+# - Các Pod dùng chung GPU vẫn nhìn thấy và tiêu thụ chung 8GB VRAM vật lý (~6.5GB trống trên Windows/WSL2).
+# - Do đó ở Tier 1: KHÔNG bật đồng thời vLLM và Ollama trên GPU; nếu chạy 2 Pod nhẹ cùng lúc phải kiểm soát tổng VRAM.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nvidia-device-plugin-time-slicing
+  namespace: nvidia-device-plugin
+  labels:
+    app.kubernetes.io/part-of: llmk8s-platform
+data:
+  any: |-
+    version: v1
+    flags:
+      migStrategy: none
+    sharing:
+      timeSlicing:
+        renameByDefault: false
+        failRequestsGreaterThanOne: false
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 2

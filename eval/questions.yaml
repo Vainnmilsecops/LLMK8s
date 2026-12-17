@@ -1,0 +1,7 @@
+# Bộ 10 câu hỏi đánh giá chất lượng RAG (sẽ điền chi tiết ở GĐ5 - Tuần 6)
+# Mục tiêu nghiệm thu GĐ5: đạt >= 7/10 câu trả lời đúng ý và trích dẫn đúng tài liệu nguồn.
+questions: []
+  # - id: q01
+  #   question: "Ví dụ câu hỏi về runbook / tài liệu Kubernetes?"
+  #   expected_keywords: ["ReadinessProbe", "RollingUpdate"]
+  #   expected_source: "k8s-deployment-runbook.md"

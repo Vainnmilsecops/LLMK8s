@@ -1,0 +1,14 @@
+# Luôn giữ LF cho shell script, Makefile, YAML, Python, Dockerfile để chạy mượt trong WSL2/Linux
+* text=auto eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+Dockerfile* text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.py text eol=lf
+*.toml text eol=lf
+
+# File PowerShell / Batch giữ CRLF cho Windows
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf

@@ -1,13 +1,14 @@
 SHELL := /bin/bash
 PROFILE ?= tier1-laptop
 KUBECONFIG ?= $(HOME)/.kube/config
+SEALED_KEY_BACKUP ?= $(HOME)/.config/llmk8s/sealed-secrets-master-key.yaml
 
-.PHONY: help check-env install-tools up down status test-gpu bench seal-secret
+.PHONY: help check-env install-tools up down status test-gpu argocd-password backup-sealed-key seal-secret bench
 
 help: ## Hiển thị danh sách lệnh hỗ trợ
 	@echo "LLMK8s Makefile (PROFILE=$(PROFILE))"
 	@echo "------------------------------------------------------------"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 check-env: ## [GĐ0] Kiểm tra GPU, systemd, ổ đĩa và các CLI trong WSL2
 	@echo "=== 1. WSL2 Kernel & Systemd ==="
@@ -29,11 +30,9 @@ check-env: ## [GĐ0] Kiểm tra GPU, systemd, ổ đĩa và các CLI trong WSL2
 install-tools: ## [GĐ0] Cài đặt kubectl, helm, k9s, kubeseal, argocd CLI trong Ubuntu WSL2
 	bash bootstrap/00-wsl-tools.sh
 
-up: ## [GĐ1-GĐ2] Khởi dựng hoặc bật lại cụm K3s, GPU Runtime & Storage theo PROFILE
+up: ## [GĐ1-GĐ2a] Khởi dựng K3s, GPU Runtime, Storage, ArgoCD & đồng bộ GitOps
 	PROFILE=$(PROFILE) bash bootstrap/01-k3s.sh
-	@if [ -f bootstrap/02-argocd.sh ]; then \
-		PROFILE=$(PROFILE) bash bootstrap/02-argocd.sh; \
-	fi
+	PROFILE=$(PROFILE) bash bootstrap/02-argocd.sh
 
 down: ## [GĐ1] Dừng dịch vụ K3s trong WSL2 để giải phóng RAM/VRAM khi nghỉ
 	@if command -v k3s-killall.sh >/dev/null 2>&1; then \
@@ -43,10 +42,14 @@ down: ## [GĐ1] Dừng dịch vụ K3s trong WSL2 để giải phóng RAM/VRAM k
 		echo "K3s chưa được cài đặt."; \
 	fi
 
-status: ## Xem trạng thái Node, GPU allocatable, PVC và toàn bộ Pod trên cluster
+status: ## Xem trạng thái Node, GPU, ArgoCD Applications, PVC và toàn bộ Pod
 	@if command -v kubectl >/dev/null 2>&1 && [ -f "$(KUBECONFIG)" ]; then \
 		echo "=== NODES & GPU ALLOCATABLE ==="; \
 		kubectl get nodes -o custom-columns='NAME:.metadata.name,STATUS:.status.conditions[-1].type,VERSION:.status.nodeInfo.kubeletVersion,CPU:.status.allocatable.cpu,MEM:.status.allocatable.memory,GPU:.status.allocatable.nvidia\.com/gpu'; \
+		if kubectl get crd applications.argoproj.io >/dev/null 2>&1; then \
+			echo "=== ARGOCD APPLICATIONS ==="; \
+			kubectl get applications -n argocd; \
+		fi; \
 		echo "=== PERSISTENT VOLUME CLAIMS ==="; \
 		kubectl get pvc -A; \
 		echo "=== PODS ==="; \
@@ -68,10 +71,22 @@ test-gpu: ## [GĐ1] Chạy Pod kiểm thử RTX 4060 + bind llm-model-cache-pvc 
 	kubectl get pvc -n ai-platform
 	kubectl delete pod gpu-pvc-smoketest -n ai-platform
 
+argocd-password: ## [GĐ2a] Hiển thị URL và mật khẩu admin ban đầu của ArgoCD UI
+	@echo "URL      : http://argocd.localtest.me"
+	@echo "Username : admin"
+	@printf "Password : "
+	@kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d && echo ""
+
+backup-sealed-key: ## [GĐ2a] Sao lưu khóa giải mã của Sealed Secrets ra ngoài Git repo
+	@mkdir -p "$$(dirname "$(SEALED_KEY_BACKUP)")"
+	@kubectl get secret -n sealed-secrets -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > "$(SEALED_KEY_BACKUP)"
+	@chmod 600 "$(SEALED_KEY_BACKUP)"
+	@echo "Đã sao lưu khóa Sealed Secrets an toàn tại: $(SEALED_KEY_BACKUP)"
+
 seal-secret: ## [GĐ2a] Mã hóa Secret (VD: make seal-secret IN=raw.yaml OUT=gitops/secrets/x.yaml)
 	@test -n "$(IN)" && test -n "$(OUT)" || (echo "Cách dùng: make seal-secret IN=<secret-raw.yaml> OUT=gitops/secrets/<ten>.yaml" && exit 1)
 	kubeseal --format=yaml --controller-name=sealed-secrets --controller-namespace=sealed-secrets < "$(IN)" > "$(OUT)"
-	@echo "Đã tạo SealedSecret tại $(OUT). Hãy xóa file plaintext $(IN)!"
+	@echo "Đã tạo SealedSecret tại $(OUT). Hãy xóa ngay file plaintext $(IN)!"
 
 bench: ## [GĐ7] Chạy công cụ đo TTFT, TPOT và Throughput
 	python3 benchmarks/benchmark_llm.py --help

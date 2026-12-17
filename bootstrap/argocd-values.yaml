@@ -1,0 +1,69 @@
+# Cấu hình Helm tối giản cho ArgoCD (chart argo/argo-cd v7.7.21 -> appVersion v2.13.3)
+# Mục tiêu: Giữ tổng RAM ArgoCD dưới ~500MB trên WSL2 (Tier 1), poll Git mỗi 60s không cần Webhook.
+
+global:
+  domain: argocd.localtest.me
+
+configs:
+  params:
+    # Traefik dừng TLS/HTTP ở cửa ngoài, ArgoCD server chạy HTTP nội bộ để tránh vòng lặp redirect
+    server.insecure: true
+  cm:
+    # WSL2 chạy sau NAT không nhận được GitHub Webhook -> giảm chu kỳ đồng bộ từ 180s xuống 60s
+    timeout.reconciliation: 60s
+
+# Tắt các thành phần không dùng trong lộ trình để tiết kiệm ~300-400MB RAM
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
+
+applicationSet:
+  enabled: false
+
+controller:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+server:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostname: argocd.localtest.me
+    path: /
+    pathType: Prefix
+
+repoServer:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+redis:
+  enabled: true
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

@@ -1,0 +1,26 @@
+# ArgoCD Root Application (Mô hình App-of-Apps)
+# Đây là resource DUY NHẤT được apply từ `bootstrap/02-argocd.sh`.
+# Từ thời điểm này, mọi thành phần thêm/sửa/xóa trong thư mục `gitops/apps/` trên GitHub
+# sẽ được ArgoCD tự động kéo về, đồng bộ (auto-sync), tự phục hồi (self-heal) và dọn rác (prune).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: llmk8s-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Vainnmilsecops/LLMK8s.git
+    targetRevision: main
+    path: gitops/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

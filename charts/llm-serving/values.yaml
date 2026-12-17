@@ -1,23 +1,30 @@
-# Giá trị mặc định cho 1 mô hình LLM tối ưu (AWQ 4-bit, chạy tốt trên GPU >= 12GB-24GB VRAM)
+# Giá trị mặc định chuẩn của chart llm-serving (vLLM)
+# Cấu hình cụ thể cho từng môi trường nằm tại `gitops/values/<profile>/vllm.yaml`
 replicaCount: 1
+fullnameOverride: ""
 
 image:
   repository: vllm/vllm-openai
-  tag: "latest"
+  tag: "v0.35.0"
   pullPolicy: IfNotPresent
 
+# Tùy chọn GPU & RuntimeClass (đặt gpu.enabled=false ở profile tier0-cpu để không xin nvidia.com/gpu)
+gpu:
+  enabled: true
+  count: 1
+runtimeClassName: "nvidia"
+
 model:
-  # Tên repo HuggingFace hoặc đường dẫn cục bộ trong PVC
-  name: "Qwen/Qwen2.5-7B-Instruct-AWQ"
+  name: "Qwen/Qwen2.5-3B-Instruct-AWQ"
   servedModelName: ""
-  # Các chế độ lượng tử hóa: "awq", "gptq", "fp8", hoặc để rỗng "" nếu chạy FP16/BF16 gốc
-  quantization: "awq"
+  # Để rỗng "" với repo AWQ để vLLM đọc config.json và tự bật kernel awq_marlin nhanh nhất trên RTX 40-series
+  quantization: ""
   dtype: "half"
-  maxModelLen: 8192
+  maxModelLen: 4096
   gpuMemoryUtilization: "0.85"
   tensorParallelSize: 1
   enablePrefixCaching: true
-  maxNumSeqs: 64
+  maxNumSeqs: 32
   extraArgs: []
 
 # Secret chứa HF_TOKEN (cần thiết cho các gated models như Meta Llama)
@@ -26,24 +33,23 @@ huggingFaceSecret:
   name: "hf-secret"
   key: "HF_TOKEN"
 
-# Lưu trữ đệm trọng số mô hình chống Cold-start
+# Lưu trữ đệm trọng số mô hình dùng chung PVC qua subPath chống Cold-start
 modelCache:
   enabled: true
   existingClaim: "llm-model-cache-pvc"
   mountPath: "/root/.cache/huggingface"
+  subPath: "huggingface"
 
-# Bộ nhớ RAM chia sẻ (/dev/shm) bắt buộc cho PyTorch / NCCL / vLLM
-shmSize: "8Gi"
+# Bộ nhớ RAM chia sẻ (/dev/shm) cho PyTorch / NCCL / vLLM
+shmSize: "4Gi"
 
 resources:
   requests:
-    cpu: "2"
-    memory: "12Gi"
-    nvidia.com/gpu: "1"
+    cpu: "1"
+    memory: "6Gi"
   limits:
-    cpu: "8"
-    memory: "24Gi"
-    nvidia.com/gpu: "1"
+    cpu: "4"
+    memory: "12Gi"
 
 # Cho phép lập lịch lên các GPU Node có gắn Taint chuyên dụng
 tolerations:
@@ -73,17 +79,16 @@ probes:
 
 # Tự động tích hợp với kube-prometheus-stack
 serviceMonitor:
-  enabled: false
-  interval: "10s"
+  enabled: true
+  interval: "15s"
   additionalLabels: {}
 
-# LLM-Native Autoscaling qua KEDA dựa trên hàng đợi request & mức đầy KV-Cache
+# LLM-Native Autoscaling qua KEDA (bật ở tier2-cloud-gpu)
 keda:
   enabled: false
   minReplicaCount: 1
   maxReplicaCount: 4
   pollingInterval: 15
-  # Giữ Pod GPU tối thiểu 5 phút sau khi hết tải để tránh nạp/xả weights liên tục
   cooldownPeriod: 300
   prometheusAddress: "http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090"
   triggers:

@@ -1,0 +1,25 @@
+# [Tier 1 - Laptop WSL2] Cấu hình Qdrant Vector DB (chart qdrant/qdrant v1.20.3)
+replicaCount: 1
+fullnameOverride: "qdrant"
+
+persistence:
+  accessModes: ["ReadWriteOnce"]
+  size: 5Gi
+  storageClassName: local-path
+
+snapshotPersistence:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+metrics:
+  serviceMonitor:
+    enabled: true
+    scrapeInterval: 30s
+    scrapeTimeout: 10s

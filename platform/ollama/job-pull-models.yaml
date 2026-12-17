@@ -1,0 +1,51 @@
+# Job tự động kéo bộ mô hình chuẩn cho Tier 1 (`qwen2.5:3b` cho Chat RAG + `bge-m3` cho Embedding tiếng Việt)
+# - Chạy ở sync-wave "1" (sau khi Deployment & Service `ollama` ở wave "0" đã sẵn sàng).
+# - Giao tiếp qua HTTP với `ollama.ai-platform.svc.cluster.local:11434` nên KHÔNG tốn thêm slot GPU.
+# - Nếu model đã có sẵn trên `llm-model-cache-pvc` (`subPath: ollama`), lệnh `ollama pull` kiểm tra hash và hoàn tất trong <2 giây.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ollama-pull-models
+  namespace: ai-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  labels:
+    app.kubernetes.io/name: ollama-pull-models
+    app.kubernetes.io/part-of: llmk8s-platform
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama-pull-models
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: ollama-puller
+          image: ollama/ollama:0.40.23
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: OLLAMA_HOST
+              value: "http://ollama.ai-platform.svc.cluster.local:11434"
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              echo "Đang chờ dịch vụ Ollama sẵn sàng tại ${OLLAMA_HOST}..."
+              until ollama list >/dev/null 2>&1; do
+                sleep 3
+              done
+              echo "=== [1/2] Kéo model Chat mặc định Tier 1: qwen2.5:3b ==="
+              ollama pull qwen2.5:3b
+              echo "=== [2/2] Kéo model Embedding tiếng Việt: bge-m3 ==="
+              ollama pull bge-m3
+              echo "=== Danh sách model hiện có trên PVC ==="
+              ollama list
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

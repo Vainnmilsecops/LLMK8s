@@ -1,0 +1,33 @@
+# [GĐ3 - Sync Wave 2] Triển khai Qdrant Vector DB trong `ai-platform`
+# Pin chart v1.20.3 -> Qdrant v1.20.3
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: qdrant
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://qdrant.github.io/qdrant-helm
+      chart: qdrant
+      targetRevision: 1.20.3
+      helm:
+        releaseName: qdrant
+        valueFiles:
+          - $values/gitops/values/tier1-laptop/qdrant.yaml
+    - repoURL: https://github.com/Vainnmilsecops/LLMK8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

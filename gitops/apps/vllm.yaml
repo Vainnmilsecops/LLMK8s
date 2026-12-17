@@ -1,0 +1,34 @@
+# [GĐ3 - Sync Wave 3] Triển khai Helm chart nội bộ `charts/llm-serving` (vLLM)
+# Dùng Multi-Source (`$values/...`) để tuân thủ sandbox bảo mật của ArgoCD repo-server (cấm `../` ra ngoài thư mục chart).
+# Ở profile `tier1-laptop`, `replicaCount: 0` là mặc định để nhường GPU cho Ollama; chỉ scale lên 1 khi benchmark.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vllm
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/Vainnmilsecops/LLMK8s.git
+      targetRevision: main
+      path: charts/llm-serving
+      helm:
+        releaseName: vllm
+        valueFiles:
+          - $values/gitops/values/tier1-laptop/vllm.yaml
+    - repoURL: https://github.com/Vainnmilsecops/LLMK8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

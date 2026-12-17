@@ -1,0 +1,17 @@
+# [Tier 0 - CPU Only] Tắt GPU hoàn toàn cho chart llm-serving (không xin nvidia.com/gpu và không gắn runtimeClassName)
+replicaCount: 0
+fullnameOverride: "vllm"
+
+gpu:
+  enabled: false
+runtimeClassName: ""
+
+resources:
+  requests:
+    cpu: "1"
+    memory: "2Gi"
+  limits:
+    cpu: "4"
+    memory: "4Gi"
+
+shmSize: "1Gi"

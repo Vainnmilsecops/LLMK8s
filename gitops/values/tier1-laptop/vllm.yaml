@@ -1,0 +1,55 @@
+# [Tier 1 - Laptop WSL2 8GB VRAM] Cấu hình vLLM tối ưu cho RTX 4060 Laptop
+# LƯU Ý QUAN TRỌNG:
+# - Mặc định để `replicaCount: 0` vì Ollama là engine thường trực trên GPU ở Tier 1.
+# - Khi chạy thực nghiệm / benchmark vLLM (GĐ3 nghiệm thu & GĐ7): tắt tạm Ollama về 0 replica trước rồi mới nâng vLLM lên 1.
+
+replicaCount: 0
+fullnameOverride: "vllm"
+
+image:
+  repository: vllm/vllm-openai
+  tag: "v0.35.0"
+  pullPolicy: IfNotPresent
+
+gpu:
+  enabled: true
+  count: 1
+runtimeClassName: "nvidia"
+
+model:
+  name: "Qwen/Qwen2.5-3B-Instruct-AWQ"
+  servedModelName: "Qwen/Qwen2.5-3B-Instruct-AWQ"
+  quantization: ""
+  dtype: "half"
+  maxModelLen: 4096
+  # 0.6 * 8.0 GB = ~4.8 GB VRAM (nằm gọn trong phần ~6.5 GB VRAM trống trên Windows + WSL2)
+  gpuMemoryUtilization: "0.6"
+  tensorParallelSize: 1
+  enablePrefixCaching: true
+  maxNumSeqs: 16
+  # Bỏ bước capture CUDA Graph lúc khởi động để tiết kiệm ~1 GB VRAM đỉnh và tránh OOM trên card 8GB
+  extraArgs:
+    - "--enforce-eager"
+
+modelCache:
+  enabled: true
+  existingClaim: "llm-model-cache-pvc"
+  mountPath: "/root/.cache/huggingface"
+  subPath: "huggingface"
+
+shmSize: "2Gi"
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: "4Gi"
+  limits:
+    cpu: "4"
+    memory: "6Gi"
+
+serviceMonitor:
+  enabled: true
+  interval: "15s"
+
+keda:
+  enabled: false

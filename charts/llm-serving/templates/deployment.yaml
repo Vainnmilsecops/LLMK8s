@@ -9,11 +9,8 @@ spec:
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   strategy:
-    # Với tài nguyên GPU hữu hạn, Recreate hoặc maxSurge=0 giúp tránh kẹt Pending khi nâng cấp trên cụm ít GPU
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 1
-      maxSurge: 0
+    # Dùng Recreate để tránh 2 Pod vLLM cũ-mới tranh chấp cùng 1 GPU và RWO PVC khi cập nhật
+    type: Recreate
   selector:
     matchLabels:
       {{- include "llm-serving.selectorLabels" . | nindent 6 }}
@@ -26,13 +23,16 @@ spec:
         prometheus.io/port: {{ .Values.service.port | quote }}
         prometheus.io/path: "/metrics"
     spec:
+      {{- if and .Values.gpu.enabled .Values.runtimeClassName }}
+      runtimeClassName: {{ .Values.runtimeClassName | quote }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.tolerations }}
+      {{- if and .Values.gpu.enabled .Values.tolerations }}
       tolerations:
-        {{- toYaml . | nindent 8 }}
+        {{- toYaml .Values.tolerations | nindent 8 }}
       {{- end }}
       containers:
         - name: vllm
@@ -51,10 +51,12 @@ spec:
             - {{ .Values.model.dtype | quote }}
             - "--max-model-len"
             - {{ .Values.model.maxModelLen | quote }}
+            {{- if .Values.gpu.enabled }}
             - "--gpu-memory-utilization"
             - {{ .Values.model.gpuMemoryUtilization | quote }}
             - "--tensor-parallel-size"
             - {{ .Values.model.tensorParallelSize | quote }}
+            {{- end }}
             - "--max-num-seqs"
             - {{ .Values.model.maxNumSeqs | quote }}
             {{- if .Values.model.quantization }}
@@ -74,6 +76,10 @@ spec:
           env:
             - name: HF_HOME
               value: {{ .Values.modelCache.mountPath | quote }}
+            {{- if .Values.gpu.enabled }}
+            - name: LD_LIBRARY_PATH
+              value: "/usr/lib/wsl/lib:/usr/local/nvidia/lib:/usr/local/nvidia/lib64"
+            {{- end }}
             {{- if .Values.huggingFaceSecret.enabled }}
             - name: HUGGING_FACE_HUB_TOKEN
               valueFrom:
@@ -82,7 +88,18 @@ spec:
                   key: {{ .Values.huggingFaceSecret.key }}
             {{- end }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+              {{- if .Values.gpu.enabled }}
+              nvidia.com/gpu: {{ .Values.gpu.count | default 1 | quote }}
+              {{- end }}
+            limits:
+              cpu: {{ .Values.resources.limits.cpu | quote }}
+              memory: {{ .Values.resources.limits.memory | quote }}
+              {{- if .Values.gpu.enabled }}
+              nvidia.com/gpu: {{ .Values.gpu.count | default 1 | quote }}
+              {{- end }}
           startupProbe:
             httpGet:
               path: /health
@@ -108,6 +125,9 @@ spec:
             {{- if .Values.modelCache.enabled }}
             - name: model-cache
               mountPath: {{ .Values.modelCache.mountPath }}
+              {{- if .Values.modelCache.subPath }}
+              subPath: {{ .Values.modelCache.subPath }}
+              {{- end }}
             {{- end }}
       volumes:
         - name: dshm

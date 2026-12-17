@@ -1,0 +1,25 @@
+# [GĐ3 - Sync Wave 2] Triển khai Ollama (GPU RTX 4060) + Job tự kéo `qwen2.5:3b` & `bge-m3`
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ollama
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Vainnmilsecops/LLMK8s.git
+    targetRevision: main
+    path: platform/ollama
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

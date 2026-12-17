@@ -20,11 +20,12 @@ spec:
         metricName: vllm_num_requests_waiting
         threshold: {{ .Values.keda.triggers.waitingRequestsThreshold | quote }}
         query: sum(vllm:num_requests_waiting{namespace="{{ .Release.Namespace }}"})
-    # Trigger 2: Scale-out khi bộ nhớ KV-Cache trung bình của các Pod sắp chạm trần (>80%)
+    # Trigger 2: Scale-out khi bộ nhớ KV-Cache trung bình chạm ngưỡng (>80%)
+    # Hỗ trợ tên metric mới `vllm:kv_cache_usage_perc` (vLLM v1 engine) và fallback bản cũ `vllm:gpu_cache_usage_perc`
     - type: prometheus
       metadata:
         serverAddress: {{ .Values.keda.prometheusAddress | quote }}
-        metricName: vllm_gpu_cache_usage
+        metricName: vllm_kv_cache_usage
         threshold: {{ .Values.keda.triggers.kvCacheUsageThreshold | quote }}
-        query: avg(vllm:gpu_cache_usage_perc{namespace="{{ .Release.Namespace }}"})
+        query: avg(vllm:kv_cache_usage_perc{namespace="{{ .Release.Namespace }}"} or vllm:gpu_cache_usage_perc{namespace="{{ .Release.Namespace }}"})
 {{- end }}

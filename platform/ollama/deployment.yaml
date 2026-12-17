@@ -1,0 +1,91 @@
+# Engine suy luận chính ở Tier 1 (`ollama/ollama:0.40.23` chạy trên RTX 4060 Laptop GPU)
+# - Mount `llm-model-cache-pvc` qua `subPath: ollama` vào `/root/.ollama` để model tồn tại bền vững qua mọi lần restart Pod.
+# - Giữ model ấm trên VRAM 30 phút (`OLLAMA_KEEP_ALIVE=30m`) để tránh Cold-start giữa các câu hỏi RAG.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: ai-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: llmk8s-platform
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 11434
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: ollama
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: ai-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: llmk8s-platform
+spec:
+  replicas: 1
+  strategy:
+    # Bắt buộc Recreate để Pod cũ nhả VRAM và RWO PVC trước khi Pod mới khởi động
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ollama
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ollama
+    spec:
+      runtimeClassName: nvidia
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.40.23
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 11434
+          env:
+            - name: OLLAMA_HOST
+              value: "0.0.0.0:11434"
+            - name: OLLAMA_KEEP_ALIVE
+              value: "30m"
+            - name: OLLAMA_NUM_PARALLEL
+              value: "2"
+            - name: LD_LIBRARY_PATH
+              value: "/usr/lib/wsl/lib:/usr/local/nvidia/lib:/usr/local/nvidia/lib64"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: 4Gi
+              nvidia.com/gpu: "1"
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: model-cache
+              mountPath: /root/.ollama
+              subPath: ollama
+      volumes:
+        - name: model-cache
+          persistentVolumeClaim:
+            claimName: llm-model-cache-pvc

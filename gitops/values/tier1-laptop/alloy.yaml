@@ -1,0 +1,67 @@
+# [Tier 1 - Laptop WSL2] Cấu hình Grafana Alloy (chart grafana/alloy v1.17.0) gom log toàn cụm đẩy về Loki
+# Thiết kế nhãn (Labels) tuân thủ chuẩn Loki Low-Cardinality:
+# - CHỈ gắn nhãn tĩnh ít biến động: `namespace`, `pod`, `container`, `app`.
+# - KHÔNG gắn nhãn biến động liên tục (như `request_id`, `trace_id`, `ip`) vào stream label để tránh nổ index RAM;
+#   các trường đó sẽ được lọc ở bước truy vấn bằng LogQL (`| json | request_id="..."`).
+
+# Tránh xung đột CRD `monitoring.coreos.com` đã được quản lý bởi kube-prometheus-stack
+crds:
+  create: false
+
+controller:
+  # Dùng 1 pod Deployment gom log qua Kubernetes Pod Logs API: nhẹ (~60-90MB RAM), không cần quyền root mount /var/log
+  type: deployment
+  replicas: 1
+
+alloy:
+  resources:
+    requests:
+      cpu: 30m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 192Mi
+  configMap:
+    create: true
+    content: |-
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+
+      discovery.relabel "pod_logs" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          regex         = "(.+)"
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          regex         = "(.+)"
+          target_label  = "app"
+        }
+      }
+
+      loki.source.kubernetes "pod_logs" {
+        targets    = discovery.relabel.pod_logs.output
+        forward_to = [loki.write.local_loki.receiver]
+      }
+
+      loki.write "local_loki" {
+        endpoint {
+          url = "http://loki.observability.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }

@@ -3,7 +3,7 @@ PROFILE ?= tier1-laptop
 KUBECONFIG ?= $(HOME)/.kube/config
 SEALED_KEY_BACKUP ?= $(HOME)/.config/llmk8s/sealed-secrets-master-key.yaml
 
-.PHONY: help check-env install-tools up down status test-gpu argocd-password argocd-ui backup-sealed-key seal-secret bench
+.PHONY: help check-env install-tools up down status test-gpu argocd-password argocd-ui grafana-password grafana-ui backup-sealed-key seal-secret bench
 
 help: ## Hiển thị danh sách lệnh hỗ trợ
 	@echo "LLMK8s Makefile (PROFILE=$(PROFILE))"
@@ -81,6 +81,18 @@ argocd-password: ## [GĐ2a] Hiển thị URL và mật khẩu admin ban đầu c
 argocd-ui: ## [GĐ2a] Mở cổng http://localhost:8080 ra trình duyệt Windows (tránh đụng HTTP.sys cổng 80)
 	@echo "Mở trình duyệt Windows tại: http://localhost:8080 (Nhấn Ctrl+C để dừng)"
 	kubectl port-forward svc/argocd-server -n argocd 8080:80
+
+grafana-password: ## [GĐ2b] Hiển thị URL và mật khẩu admin của Grafana (giải mã từ SealedSecret)
+	@echo "URL (Windows port-forward) : http://localhost:3000  (chạy 'make grafana-ui')"
+	@echo "URL (Traefik trong WSL2)   : http://grafana.localtest.me"
+	@printf "Username                   : "
+	@kubectl -n observability get secret grafana-admin-secret -o jsonpath="{.data.admin-user}" | base64 -d && echo ""
+	@printf "Password                   : "
+	@kubectl -n observability get secret grafana-admin-secret -o jsonpath="{.data.admin-password}" | base64 -d && echo ""
+
+grafana-ui: ## [GĐ2b] Mở cổng http://localhost:3000 ra trình duyệt Windows để xem Grafana & Loki
+	@echo "Mở trình duyệt Windows tại: http://localhost:3000 (Nhấn Ctrl+C để dừng)"
+	kubectl port-forward svc/kube-prometheus-stack-grafana -n observability 3000:80
 
 backup-sealed-key: ## [GĐ2a] Sao lưu khóa giải mã của Sealed Secrets ra ngoài Git repo
 	@mkdir -p "$$(dirname "$(SEALED_KEY_BACKUP)")"

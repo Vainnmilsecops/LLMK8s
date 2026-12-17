@@ -1,0 +1,33 @@
+# [Sync Wave 0] Triển khai Grafana Loki ở chế độ SingleBinary (filesystem)
+# Pin chart v7.7.0 -> Loki 3.6.20
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      targetRevision: 7.7.0
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/gitops/values/tier1-laptop/loki.yaml
+    - repoURL: https://github.com/Vainnmilsecops/LLMK8s.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

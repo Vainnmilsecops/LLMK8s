@@ -1,0 +1,128 @@
+# [Tier 1 - Laptop WSL2] Cấu hình tối ưu RAM cho kube-prometheus-stack (v96.5.0)
+# Ngân sách mục tiêu: <= 1.2 - 1.5 GB RAM cho toàn bộ Operator + Prometheus + Grafana + Exporter.
+
+# Tắt giám sát các thành phần nội bộ bị gộp kín trong binary K3s (tránh cảnh báo TargetDown giả)
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+windowsMonitoring:
+  enabled: false
+
+# Giữ Alertmanager cực nhẹ (phục vụ 2 cảnh báo SLO ở GĐ7)
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    replicas: 1
+    retention: 48h
+    resources:
+      requests:
+        cpu: 20m
+        memory: 48Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+
+prometheusOperator:
+  # Tắt webhook patch job & TLS nội bộ để tiết kiệm thời gian khởi động và tránh lỗi cert khi WSL2 ngủ/thức
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  resources:
+    requests:
+      cpu: 30m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 192Mi
+
+prometheus:
+  prometheusSpec:
+    replicas: 1
+    retention: 2d
+    retentionSize: "4GB"
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    # QUAN TRỌNG: Cho phép tự động nhận ServiceMonitor / PodMonitor / PrometheusRule ở MỌI namespace (ai-platform, rag-app)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 150m
+        memory: 400Mi
+      limits:
+        cpu: 1000m
+        memory: 1024Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi
+
+grafana:
+  enabled: true
+  replicas: 1
+  # Lấy tài khoản admin từ SealedSecret `gitops/secrets/grafana-admin-secret.yaml`
+  admin:
+    existingSecret: grafana-admin-secret
+    userKey: admin-user
+    passwordKey: admin-password
+  # Tắt sidecar quét ConfigMap toàn cụm chưa cần thiết hoặc chỉ bật nhẹ cho dashboard để giảm RAM
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+    datasources:
+      enabled: true
+  # Tự động gắn sẵn Loki làm Datasource ngay khi khởi động
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      isDefault: false
+      jsonData:
+        maxLines: 1000
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hosts:
+      - grafana.localtest.me
+    path: /
+    pathType: Prefix
+  resources:
+    requests:
+      cpu: 50m
+      memory: 160Mi
+    limits:
+      cpu: 400m
+      memory: 384Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 48Mi
+    limits:
+      cpu: 150m
+      memory: 128Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 150m
+      memory: 64Mi

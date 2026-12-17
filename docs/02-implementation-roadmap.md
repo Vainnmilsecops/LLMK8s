@@ -22,7 +22,7 @@ Cập nhật cột Trạng thái mỗi cuối tuần. Chỉ sang giai đoạn m�
 | 0 | GĐ0. Chuẩn bị máy và repo | WSL2, driver, công cụ, cấu trúc repo, `Makefile` | Hoàn thành |
 | 1 | GĐ1. K3s, GPU runtime, storage | Pod thấy GPU qua `nvidia-smi`, PVC bind được | Hoàn thành |
 | 2 | GĐ2a. ArgoCD và Sealed Secrets | Mọi thay đổi cluster đi qua Git | Hoàn thành |
-| 3 | GĐ2b. Prometheus, Grafana, Loki | Xem được metrics và log của cluster | Chưa bắt đầu |
+| 3 | GĐ2b. Prometheus, Grafana, Loki | Xem được metrics và log của cluster | Hoàn thành |
 | 4 | GĐ3. Qdrant, Redis, Ollama, vLLM | Sinh text và embedding từ trong cluster | Chưa bắt đầu |
 | 5 | GĐ4. LiteLLM Gateway | 1 URL, API key, rate limit, cache | Chưa bắt đầu |
 | 6–7 | GĐ5. App RAG (FastAPI) | Đạt ≥ 7/10 câu hỏi mẫu, có trích dẫn | Chưa bắt đầu |
@@ -42,7 +42,7 @@ Cập nhật cột Trạng thái mỗi cuối tuần. Chỉ sang giai đoạn m�
 | `platform/storage/model-cache-pvc.yaml` & `platform/namespaces.yaml` | Hoàn thành (GĐ1) | Đã `Bound` 40Gi `local-path`, tạo sẵn thư mục `ollama/` & `huggingface/` |
 | `charts/llm-serving` (vLLM) | Bản nháp | GPU và `runtimeClassName` thành tùy chọn; resources theo profile; pin tag image; kiểm tra lại tên metric KEDA (GĐ3, GĐ7) |
 | `platform/gateway/litellm-config.yaml` | Bản nháp | Thêm Postgres; bỏ `optional: true` của master key; sửa cache; thống nhất namespace; pin tag image (GĐ4) |
-| Prometheus, Grafana, Loki (Alloy) | Chưa có | GĐ2b |
+| `kube-prometheus-stack`, `loki`, `alloy` & `grafana-admin-secret` | Hoàn thành (GĐ2b) | Cả 6 ArgoCD Apps `Synced & Healthy`; tổng RAM cụm chỉ ~2.82 GiB (29%) |
 | Ollama, Qdrant, Redis, Postgres | Chưa có | GĐ3, GĐ4 |
 | `apps/rag-api` (FastAPI) | Đã có khung thư mục | GĐ5 |
 | `.github/workflows/` | Đã có khung thư mục | GĐ6 |
@@ -199,10 +199,10 @@ LLMK8s/
 - Loki: label, LogQL; vì sao không gắn label có giá trị thay đổi liên tục (như `request_id`).
 
 **Làm**
-- [ ] Application cho kube-prometheus-stack trong `observability`: retention 2 ngày, tắt các thành phần không cần, đặt `serviceMonitorSelectorNilUsesHelmValues: false` để nhận ServiceMonitor ở mọi namespace.
-- [ ] Application cho Loki (chế độ single binary, lưu trên filesystem) và Grafana Alloy để gom log container.
-- [ ] Truy cập Grafana qua Traefik Ingress (`grafana.localtest.me` hoặc port-forward), mật khẩu admin qua SealedSecret.
-- [ ] Ghi lại RAM thực tế của từng thành phần, so với bảng ngân sách ở mục 3.
+- [x] Application cho kube-prometheus-stack (`96.5.0`) trong `observability`: retention 2 ngày, tắt các thành phần không cần, đặt `serviceMonitorSelectorNilUsesHelmValues: false` để nhận ServiceMonitor ở mọi namespace.
+- [x] Application cho Loki (`7.7.0`, chế độ single binary, lưu trên filesystem) và Grafana Alloy (`1.17.0`) để gom log container.
+- [x] Truy cập Grafana qua Traefik Ingress (`grafana.localtest.me` hoặc `make grafana-ui` port-forward), mật khẩu admin qua SealedSecret (`gitops/secrets/grafana-admin-secret.yaml`).
+- [x] Ghi lại RAM thực tế của từng thành phần (`docs/notes/tuan-02b.md`), so với bảng ngân sách ở mục 3 (tổng cụm 2889 MiB / 29% RAM, tiết kiệm ~780 MiB so với dự tính).
 
 **Nghiệm thu:** xem được CPU/RAM từng pod trên Grafana; xem log realtime của namespace `argocd` trong Explore (Loki).
 

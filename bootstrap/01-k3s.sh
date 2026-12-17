@@ -38,11 +38,20 @@ if ! command -v iptables-save >/dev/null 2>&1; then
   sudo apt-get update -y && sudo apt-get install -y iptables
 fi
 
-# 2. Cài đặt hoặc khởi động K3s (pin đúng phiên bản khớp với kubectl v1.31.4)
-echo "=== [2/5] Cài đặt / Khởi động K3s (${K3S_VERSION}) ==="
+# 2. Cấu hình DNS sạch riêng cho K3s (tránh lỗi WSL2 /etc/resolv.conf chứa 10.255.255.254 & search domain rác từ router/Tailscale gây timeout CoreDNS)
+echo "=== [2/5] Cấu hình /etc/rancher/k3s/resolv.conf & Cài đặt K3s (${K3S_VERSION}) ==="
+sudo mkdir -p /etc/rancher/k3s
+cat <<'EOF' | sudo tee /etc/rancher/k3s/resolv.conf >/dev/null
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
+cat <<'EOF' | sudo tee /etc/rancher/k3s/config.yaml >/dev/null
+write-kubeconfig-mode: "0644"
+resolv-conf: "/etc/rancher/k3s/resolv.conf"
+EOF
+
 if ! command -v k3s >/dev/null 2>&1; then
-  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" sh -s - \
-    --write-kubeconfig-mode 644
+  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION}" sh -s -
 else
   echo "  [OK] K3s đã được cài đặt: $(k3s --version | head -n1)"
   sudo systemctl start k3s

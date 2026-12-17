@@ -119,6 +119,9 @@ kube-state-metrics:
       memory: 128Mi
 
 prometheus-node-exporter:
+  # Trên WSL2 phân vùng gốc `/` không bật shared mount propagation nên phải đặt None (thay vì HostToContainer)
+  hostRootFsMount:
+    mountPropagation: None
   resources:
     requests:
       cpu: 20m
